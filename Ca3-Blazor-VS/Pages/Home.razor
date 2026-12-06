@@ -1,7 +1,210 @@
 ﻿@page "/"
+@using SpaceNews
+@using System.Net.Http.Json
+@inject HttpClient Http
 
-<PageTitle>Home</PageTitle>
+<PageTitle>Space News</PageTitle>
 
-<h1>Hello, world!</h1>
+<div class="container">
 
-Welcome to your new app.
+    <h1 class="mt-4">Space News Explorer</h1>
+    <p class="text-muted">Explore the latest news in spaceflight and astronomy.</p>
+
+    <div class="row mb-3">
+
+        <div class="col-md-5 mb-2">
+            <label for="search">Search articles</label>
+            <input id="search" class="form-control"
+                   type="text" @bind="search"
+                   placeholder="NASA, SpaceX, Mars..." />
+        </div>
+
+        <div class="col-md-3 mb-2">
+            <label for="ordering">Sort by</label>
+            <select id="ordering" class="form-select" @bind="ordering">
+                <option value="-published_at">Newest First</option>
+                <option value="published_at">Oldest First</option>
+            </select>
+        </div>
+
+        <div class="col-md-4 d-flex align-items-end mb-2">
+
+            <button class="btn btn-primary me-2" @onclick="NewSearch">
+                Search
+            </button>
+
+            <button class="btn btn-secondary" @onclick="ResetArticles">
+                Reset
+            </button>
+
+        </div>
+
+    </div>
+
+    @if (message != "")
+    {
+        <div class="alert alert-warning">@message</div>
+    }
+
+    <hr />
+
+    @if (articles == null)
+    {
+        <p>Loading articles...</p>
+    }
+    else
+    {
+        <div class="row">
+
+            @foreach (var article in articles)
+            {
+                <div class="col-md-6 mb-4">
+
+                    <div class="card h-100">
+
+                        <img src="@article.Image_Url"
+                             class="card-img-top"
+                             alt="@article.Title"
+                             style="height: 220px; object-fit: cover;" />
+
+                        <div class="card-body">
+
+                            <h4 class="card-title">@article.Title</h4>
+
+                            <p class="text-muted">
+                                @article.News_Site |
+                                @article.Published_At.ToShortDateString()
+                            </p>
+
+                            <p class="card-text">@article.Summary</p>
+
+                            <a href="@article.Url"
+                               target="_blank"
+                               rel="noopener noreferrer"
+                               class="btn btn-outline-primary">
+                                Read Full Article
+                            </a>
+
+                        </div>
+
+                    </div>
+
+                </div>
+            }
+
+        </div>
+
+        <div class="text-center mb-4">
+
+            <button class="btn btn-secondary"
+                    @onclick="PreviousPage"
+                    disabled="@(previous == null)">
+                Previous
+            </button>
+
+            <span class="mx-3">Page @(offset / 10 + 1)</span>
+
+            <button class="btn btn-primary"
+                    @onclick="NextPage"
+                    disabled="@(next == null)">
+                Next
+            </button>
+
+        </div>
+    }
+
+</div>
+
+
+
+@code {
+    private List<Article>? articles;
+    private string ordering = "-published_at";
+    private string search = "";
+    private int offset = 0;
+    private string? next;
+    private string? previous;
+    private string message = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await SearchArticles();
+    }
+
+    private async Task SearchArticles()
+    {
+        message = "";
+
+        try
+        {
+            string url = "https://api.spaceflightnewsapi.net/v4/articles/?search="
+                + Uri.EscapeDataString(search)
+                + "&ordering=" + ordering
+                + "&published_at_gte=2000-01-01T00:00:00Z"
+                + "&limit=10&offset=" + offset;
+
+            ArticleResponse? response =
+                await Http.GetFromJsonAsync<ArticleResponse>(url);
+
+            if (response != null)
+            {
+                articles = response.Results;
+                next = response.Next;
+                previous = response.Previous;
+
+                if (articles.Count == 0)
+                {
+                    message = "No articles found.";
+                }
+            }
+        }
+        catch
+        {
+            message = "Unable to retrieve articles. Please try again.";
+            articles = new List<Article>();
+            next = null;
+            previous = null;
+        }
+    } 
+
+    private async Task NewSearch()
+    {
+        if (string.IsNullOrWhiteSpace(search))
+        {
+            message = "Please enter a search term.";
+            return;
+        }
+
+        if (search.Length > 100)
+        {
+            message = "Search term is too long.";
+            return;
+        }
+
+        message = "";
+        offset = 0;
+        await SearchArticles();
+    }
+
+    private async Task ResetArticles()
+    {
+        search = "";
+        ordering = "-published_at";
+        offset = 0;
+
+
+        await SearchArticles();
+    }
+
+    private async Task NextPage()
+    {
+        offset += 10;
+        await SearchArticles();
+    }
+
+    private async Task PreviousPage()
+    {
+        offset -= 10;
+        await SearchArticles();
+    }
+}
